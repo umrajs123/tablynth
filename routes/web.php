@@ -1,0 +1,58 @@
+<?php
+
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+
+Route::get('/', fn () => view('home'));
+Route::get('/menu/{table}', fn (string $table) => view('restaurant', ['screen'=>'menu', 'table'=>$table]));
+Route::get('/login', fn () => view('login'))->name('login');
+Route::post('/login', function (Request $request) {
+    $credentials = $request->validate(['email'=>'required|email', 'password'=>'required|string']);
+    if (!Auth::attempt($credentials)) return back()->withErrors(['email'=>'Invalid credentials.']);
+    $request->session()->regenerate();
+    return redirect()->intended('/manager');
+});
+Route::post('/logout', function (Request $request) { Auth::logout(); $request->session()->invalidate(); $request->session()->regenerateToken(); return redirect('/login'); });
+Route::middleware('auth')->group(function () {
+Route::get('/kitchen', fn () => view('restaurant', ['screen'=>'kitchen', 'table'=>'07']));
+Route::get('/manager', fn () => view('restaurant', ['screen'=>'manager', 'table'=>'07']));
+});
+Route::get('/api/menu', fn () => DB::table('menu_items')->orderBy('category')->orderBy('name')->get());
+Route::middleware('auth')->get('/api/orders', fn () => DB::table('orders')->orderByDesc('id')->limit(100)->get()->map(function ($order) { $order->items = json_decode($order->items, true); return $order; }));
+Route::get('/api/order-status/{token}', function (string $token) {
+    $order = DB::table('orders')->where('guest_token', $token)->first(['id','table_number','status','created_at']);
+    return $order ? response()->json($order) : response()->json(['message'=>'Order not found'],404);
+});
+Route::post('/api/orders', function (Request $request) {
+    $data = $request->validate(['table'=>'required|string|max:20', 'items'=>'required|array|min:1', 'items.*.id'=>'required|integer', 'items.*.quantity'=>'required|integer|min:1|max:50']);
+    $ids = collect($data['items'])->pluck('id');
+    $menu = DB::table('menu_items')->whereIn('id', $ids)->where('available', true)->get()->keyBy('id');
+    $lines = []; $total = 0;
+    foreach ($data['items'] as $item) {
+        $dish = $menu->get($item['id']);
+        if (!$dish) return response()->json(['message'=>'An item is unavailable. Refresh the menu.'], 422);
+        $lines[] = ['name'=>$dish->name, 'quantity'=>$item['quantity'], 'price'=>$dish->price];
+        $total += $dish->price * $item['quantity'];
+    }
+    $guestToken = Str::random(48);
+    $id = DB::table('orders')->insertGetId(['guest_token'=>$guestToken, 'table_number'=>$data['table'], 'items'=>json_encode($lines), 'total'=>$total, 'status'=>'new', 'paid'=>false, 'created_at'=>now(), 'updated_at'=>now()]);
+    return response()->json(['id'=>$id, 'token'=>$guestToken, 'message'=>'Order sent to kitchen'], 201);
+});
+Route::middleware('auth')->patch('/api/orders/{id}', function (Request $request, int $id) {
+    $data = $request->validate(['status'=>'sometimes|in:new,preparing,ready,served', 'paid'=>'sometimes|boolean']);
+    DB::table('orders')->where('id', $id)->update([...$data, 'updated_at'=>now()]);
+    return response()->json(['ok'=>true]);
+});
+Route::middleware('auth')->patch('/api/menu/{id}', function (Request $request, int $id) {
+    $data = $request->validate(['available'=>'required|boolean']);
+    DB::table('menu_items')->where('id', $id)->update($data);
+    return response()->json(['ok'=>true]);
+});
+
+
+
+
