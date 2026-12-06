@@ -7,7 +7,11 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 
 Route::get('/', fn () => view('home'));
-Route::get('/menu/{table}', fn (string $table) => view('restaurant', ['screen' => 'menu', 'table' => $table]));
+Route::get('/menu/{table}', function (string $table) {
+    abort_unless(DB::table('dining_tables')->where('number', $table)->where('active', true)->exists(), 404);
+
+    return view('restaurant', ['screen' => 'menu', 'table' => $table]);
+});
 Route::get('/login', fn () => view('login'))->name('login');
 Route::post('/login', function (Request $request) {
     $credentials = $request->validate(['email' => 'required|email', 'password' => 'required|string']);
@@ -26,6 +30,19 @@ Route::post('/logout', function (Request $request) {
     return redirect('/login');
 });
 Route::middleware('auth')->group(function () {
+    Route::get('/manager/tables', fn () => view('tables', ['tables' => DB::table('dining_tables')->orderBy('number')->get()]));
+    Route::post('/manager/tables', function (Request $request) {
+        $data = $request->validate(['number' => 'required|string|max:20|regex:/^[A-Za-z0-9-]+$/|unique:dining_tables,number', 'seats' => 'required|integer|min:1|max:100']);
+        DB::table('dining_tables')->insert([...$data, 'active' => true, 'created_at' => now(), 'updated_at' => now()]);
+
+        return redirect('/manager/tables')->with('success', 'Table created.');
+    });
+    Route::patch('/manager/tables/{id}', function (Request $request, int $id) {
+        $data = $request->validate(['active' => 'required|boolean']);
+        DB::table('dining_tables')->where('id', $id)->update([...$data, 'updated_at' => now()]);
+
+        return redirect('/manager/tables')->with('success', 'Table updated.');
+    });
     Route::get('/kitchen', fn () => view('restaurant', ['screen' => 'kitchen', 'table' => '07']));
     Route::get('/manager', fn () => view('restaurant', ['screen' => 'manager', 'table' => '07']));
     Route::get('/manager/menu', fn () => view('menu-editor', ['items' => DB::table('menu_items')->orderBy('category')->orderBy('name')->get()]));
@@ -55,6 +72,9 @@ Route::get('/api/order-status/{token}', function (string $token) {
 });
 Route::post('/api/orders', function (Request $request) {
     $data = $request->validate(['table' => 'required|string|max:20', 'items' => 'required|array|min:1', 'items.*.id' => 'required|integer', 'items.*.quantity' => 'required|integer|min:1|max:50']);
+    if (! DB::table('dining_tables')->where('number', $data['table'])->where('active', true)->exists()) {
+        return response()->json(['message' => 'This table is not accepting orders.'], 422);
+    }
     $ids = collect($data['items'])->pluck('id');
     $menu = DB::table('menu_items')->whereIn('id', $ids)->where('available', true)->get()->keyBy('id');
     $lines = [];
