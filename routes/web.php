@@ -46,7 +46,7 @@ Route::middleware('auth')->group(function () {
         return redirect('/manager/tables')->with('success', 'Table updated.');
     });
     Route::get('/kitchen', fn () => view('restaurant', ['screen' => 'kitchen', 'table' => '07']));
-    Route::get('/manager', fn () => view('restaurant', ['screen' => 'manager', 'table' => '07']));
+    Route::get('/manager', fn () => view('manager'));
     Route::get('/manager/menu', fn () => view('menu-editor', ['items' => DB::table('menu_items')->orderBy('category')->orderBy('name')->get()]));
     Route::post('/manager/menu', function (Request $request) {
         $data = $request->validate(['name' => 'required|string|max:150', 'category' => 'required|string|max:50', 'description' => 'nullable|string|max:500', 'price' => 'required|integer|min:0|max:999999', 'photo' => 'nullable|url|max:1000']);
