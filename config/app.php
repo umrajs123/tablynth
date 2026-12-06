@@ -53,6 +53,7 @@ return [
     */
 
     'url' => env('APP_URL', 'http://localhost'),
+    'guest_url' => env('GUEST_URL', env('APP_URL', 'http://localhost')),
 
     /*
     |--------------------------------------------------------------------------

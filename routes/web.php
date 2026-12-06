@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\TableQrController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -30,6 +31,7 @@ Route::post('/logout', function (Request $request) {
     return redirect('/login');
 });
 Route::middleware('auth')->group(function () {
+    Route::get('/manager/tables/print/{id?}', [TableQrController::class, 'index'])->name('tables.print');
     Route::get('/manager/tables', fn () => view('tables', ['tables' => DB::table('dining_tables')->orderBy('number')->get()]));
     Route::post('/manager/tables', function (Request $request) {
         $data = $request->validate(['number' => 'required|string|max:20|regex:/^[A-Za-z0-9-]+$/|unique:dining_tables,number', 'seats' => 'required|integer|min:1|max:100']);
