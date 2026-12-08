@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\TableQrController;
+use App\Http\Middleware\StaffPermissions;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -21,7 +23,9 @@ Route::post('/login', function (Request $request) {
     }
     $request->session()->regenerate();
 
-    return redirect()->intended('/manager');
+    $request->session()->forget('url.intended');
+
+    return redirect($request->user()->role === 'kitchen' ? '/kitchen' : '/manager');
 });
 Route::post('/logout', function (Request $request) {
     Auth::logout();
@@ -30,7 +34,7 @@ Route::post('/logout', function (Request $request) {
 
     return redirect('/login');
 });
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', StaffPermissions::class])->group(function () {
     Route::get('/manager/tables/print/{id?}', [TableQrController::class, 'index'])->name('tables.print');
     Route::get('/manager/tables', fn () => view('tables', ['tables' => DB::table('dining_tables')->orderBy('number')->get()]));
     Route::post('/manager/tables', function (Request $request) {
@@ -47,6 +51,13 @@ Route::middleware('auth')->group(function () {
     });
     Route::get('/kitchen', fn () => view('restaurant', ['screen' => 'kitchen', 'table' => '07']));
     Route::get('/manager', fn () => view('manager'));
+    Route::get('/manager/staff', fn () => view('staff', ['staff' => User::orderBy('name')->get()]));
+    Route::post('/manager/staff', function (Request $request) {
+        $data = $request->validate(['name' => 'required|string|max:100', 'email' => 'required|email|unique:users,email', 'password' => 'required|string|min:12|confirmed', 'role' => 'required|in:manager,cashier,kitchen']);
+        User::create($data);
+
+        return redirect('/manager/staff')->with('success', 'Staff account created.');
+    });
     Route::get('/manager/menu', fn () => view('menu-editor', ['items' => DB::table('menu_items')->orderBy('category')->orderBy('name')->get()]));
     Route::post('/manager/menu', function (Request $request) {
         $data = $request->validate(['name' => 'required|string|max:150', 'category' => 'required|string|max:50', 'description' => 'nullable|string|max:500', 'price' => 'required|integer|min:0|max:999999', 'photo' => 'nullable|url|max:1000']);
@@ -62,7 +73,7 @@ Route::middleware('auth')->group(function () {
     });
 });
 Route::get('/api/menu', fn () => DB::table('menu_items')->orderBy('category')->orderBy('name')->get());
-Route::middleware('auth')->get('/api/orders', fn () => DB::table('orders')->orderByDesc('id')->limit(100)->get()->map(function ($order) {
+Route::middleware(['auth', StaffPermissions::class])->get('/api/orders', fn () => DB::table('orders')->orderByDesc('id')->limit(100)->get()->map(function ($order) {
     $order->items = json_decode($order->items, true);
 
     return $order;
@@ -94,13 +105,13 @@ Route::post('/api/orders', function (Request $request) {
 
     return response()->json(['id' => $id, 'token' => $guestToken, 'message' => 'Order sent to kitchen'], 201);
 });
-Route::middleware('auth')->patch('/api/orders/{id}', function (Request $request, int $id) {
+Route::middleware(['auth', StaffPermissions::class])->patch('/api/orders/{id}', function (Request $request, int $id) {
     $data = $request->validate(['status' => 'sometimes|in:new,preparing,ready,served', 'paid' => 'sometimes|boolean']);
     DB::table('orders')->where('id', $id)->update([...$data, 'updated_at' => now()]);
 
     return response()->json(['ok' => true]);
 });
-Route::middleware('auth')->patch('/api/menu/{id}', function (Request $request, int $id) {
+Route::middleware(['auth', StaffPermissions::class])->patch('/api/menu/{id}', function (Request $request, int $id) {
     $data = $request->validate(['available' => 'required|boolean']);
     DB::table('menu_items')->where('id', $id)->update($data);
 
