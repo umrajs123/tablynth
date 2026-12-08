@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\StaffAccountController;
 use App\Http\Controllers\TableQrController;
 use App\Http\Middleware\StaffPermissions;
 use App\Models\User;
@@ -52,6 +53,9 @@ Route::middleware(['auth', StaffPermissions::class])->group(function () {
     Route::get('/kitchen', fn () => view('restaurant', ['screen' => 'kitchen', 'table' => '07']));
     Route::get('/manager', fn () => view('manager'));
     Route::get('/manager/staff', fn () => view('staff', ['staff' => User::orderBy('name')->get()]));
+    Route::get('/manager/staff/{member}/edit', [StaffAccountController::class, 'edit'])->name('staff.edit');
+    Route::patch('/manager/staff/{member}', [StaffAccountController::class, 'update'])->name('staff.update');
+    Route::delete('/manager/staff/{member}', [StaffAccountController::class, 'destroy'])->name('staff.destroy');
     Route::post('/manager/staff', function (Request $request) {
         $data = $request->validate(['name' => 'required|string|max:100', 'email' => 'required|email|unique:users,email', 'password' => 'required|string|min:12|confirmed', 'role' => 'required|in:manager,cashier,kitchen']);
         User::create($data);
