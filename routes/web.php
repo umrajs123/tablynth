@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\BillingController;
 use App\Http\Controllers\StaffAccountController;
 use App\Http\Controllers\TableQrController;
 use App\Http\Middleware\StaffPermissions;
@@ -52,6 +53,10 @@ Route::middleware(['auth', StaffPermissions::class])->group(function () {
     });
     Route::get('/kitchen', fn () => view('restaurant', ['screen' => 'kitchen', 'table' => '07']));
     Route::get('/manager', fn () => view('manager'));
+    Route::get('/manager/bills', [BillingController::class, 'index'])->name('bills.index');
+    Route::get('/manager/bills/{table}', [BillingController::class, 'show'])->name('bills.show');
+    Route::post('/manager/bills/{table}/close', [BillingController::class, 'close'])->name('bills.close');
+    Route::get('/manager/receipts/{bill}', [BillingController::class, 'receipt'])->name('bills.receipt');
     Route::get('/manager/staff', fn () => view('staff', ['staff' => User::orderBy('name')->get()]));
     Route::get('/manager/staff/{member}/edit', [StaffAccountController::class, 'edit'])->name('staff.edit');
     Route::patch('/manager/staff/{member}', [StaffAccountController::class, 'update'])->name('staff.update');
@@ -110,7 +115,7 @@ Route::post('/api/orders', function (Request $request) {
     return response()->json(['id' => $id, 'token' => $guestToken, 'message' => 'Order sent to kitchen'], 201);
 });
 Route::middleware(['auth', StaffPermissions::class])->patch('/api/orders/{id}', function (Request $request, int $id) {
-    $data = $request->validate(['status' => 'sometimes|in:new,preparing,ready,served', 'paid' => 'sometimes|boolean']);
+    $data = $request->validate(['status' => 'required|in:new,preparing,ready,served']);
     DB::table('orders')->where('id', $id)->update([...$data, 'updated_at' => now()]);
 
     return response()->json(['ok' => true]);

@@ -29,8 +29,8 @@ class StaffRolesTest extends TestCase
         $this->get('/kitchen')->assertForbidden();
         $this->patchJson('/api/menu/1', ['available' => false])->assertForbidden();
         $this->patchJson('/api/orders/'.$id, ['status' => 'ready'])->assertForbidden();
-        $this->patchJson('/api/orders/'.$id, ['paid' => true])->assertOk();
-        $this->assertDatabaseHas('orders', ['id' => $id, 'paid' => true, 'status' => 'new']);
+        $this->patchJson('/api/orders/'.$id, ['paid' => true])->assertUnprocessable();
+        $this->assertDatabaseHas('orders', ['id' => $id, 'paid' => false, 'status' => 'new']);
     }
 
     public function test_only_owner_can_create_staff_and_cannot_create_owner_through_form(): void

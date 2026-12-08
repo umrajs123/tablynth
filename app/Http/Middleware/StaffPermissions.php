@@ -16,6 +16,8 @@ class StaffPermissions
             abort_unless($role === 'owner', 403);
         } elseif ($request->is('manager/menu', 'manager/menu/*', 'manager/tables', 'manager/tables/*', 'api/menu/*')) {
             abort_unless(in_array($role, ['owner', 'manager'], true), 403);
+        } elseif ($request->is('manager/bills*', 'manager/receipts/*')) {
+            abort_unless(in_array($role, ['owner', 'manager', 'cashier'], true), 403);
         } elseif ($request->is('manager')) {
             abort_unless(in_array($role, ['owner', 'manager', 'cashier'], true), 403);
         } elseif ($request->is('kitchen')) {
